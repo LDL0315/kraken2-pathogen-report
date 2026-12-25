@@ -1,12 +1,13 @@
 // Generated from 人间传染病名录_TaxID-kraken2.xlsx. Do not edit by hand.
-// Total entries: 506, clade-level (genus/family): 116, exact-level: 390
+// Total entries: 508, clade-level (genus/family): 117, exact-level: 391
 // Quarantine diseases (检疫传染病): 11 TaxIDs, Monitoring diseases (监测传染病): 30 TaxIDs
 // 2026-10-25 补充 4 个 NCBI 分类断层条目（腺病毒属/正粘病毒科/肺病毒属/人RSV），详见 CHANGELOG.md
+// 2026-12-25 修正隐球菌属 TaxID(79213→5206)，补充小韦荣球菌(29466)/副流感病毒属(186938)，详见 CHANGELOG.md
 window.SHENZHEN_PATHOGEN_META = {
   "sourceFile": "人间传染病名录_TaxID-kraken2.xlsx",
-  "totalRows": 507,
-  "validTaxids": 506,
-  "cladeLevelTaxids": 116,
+  "totalRows": 509,
+  "validTaxids": 508,
+  "cladeLevelTaxids": 117,
   "quarantineTaxids": 11,
   "monitoringTaxids": 30,
   "generatedFrom": "人间传染病名录_TaxID-kraken2.xlsx"
@@ -22,11 +23,11 @@ window.PATHOGEN_CLADE_TAXIDS = new Set([
   "5587", "5598", "5600", "5820", "10358", "10911", "10912", "11019", "11040", "11646",
   "12059", "12103", "13474", "13705", "29521", "29907", "34392", "34487", "36629", "36910",
   "36922", "37463", "37940", "38946", "40354", "40374", "40411", "41687", "43987", "55170",
-  "55193", "59585", "59732", "65412", "66225", "79213", "81097", "82105", "83822", "90268",
+  "55193", "59585", "59732", "65412", "66225", "5206", "81097", "82105", "83822", "90268",
   "95341", "100815", "101102", "112177", "114230", "114277", "117563", "138954", "142786", "151340",
   "159075", "160029", "162387", "194960", "229219", "241727", "249588", "284134", "308472", "364772",
   "389487", "413496", "461281", "688353", "694013", "1001993", "1494215", "1503932", "1507401", "1838142",
-  "1980442", "2810619", "3044782", "10509", "11308", "1868215"
+  "1980442", "2810619", "3044782", "10509", "11308", "1868215", "186938"
 ]);
 
 // 检疫传染病 TaxIDs (国境卫生检疫法 2025): any hit forces highest priority
@@ -4438,7 +4439,7 @@ window.SHENZHEN_PATHOGENS = [
     "note": "危害程度：第三类；匹配层级：species级精准匹配",
   },
   {
-    "taxid": "79213",
+    "taxid": "5206",
     "zh": "隐球菌属其他致病种",
     "englishName": "Other Cryptococcus species",
     "ncbiName": "Cryptococcus",
@@ -4447,7 +4448,7 @@ window.SHENZHEN_PATHOGENS = [
     "severity": "medium",
     "hazardClass": "第三类",
     "matchRank": "clade",
-    "note": "危害程度：第三类；匹配层级：属级以上全分支",
+    "note": "危害程度：第三类；匹配层级：属级以上全分支。TaxID 修正：79213 为 NCBI 废弃的同名属节点，现行 Cryptococcus 属为 5206，覆盖格特隐球菌复合群(1884637)及其下各物种",
   },
   {
     "taxid": "81097",
@@ -6208,5 +6209,29 @@ window.SHENZHEN_PATHOGENS = [
     "hazardClass": "第三类",
     "matchRank": "exact",
     "note": "危害程度：第三类；匹配层级：species级精准匹配。NCBI分类断层补充：衔接名录旧节点「Respiratory syncytial virus」(12814)",
+  },
+  {
+    "taxid": "29466",
+    "zh": "小韦荣球菌",
+    "englishName": "Veillonella parvula",
+    "ncbiName": "Veillonella parvula",
+    "ncbiRank": "species",
+    "type": "细菌",
+    "severity": "medium",
+    "hazardClass": "第三类",
+    "matchRank": "exact",
+    "note": "危害程度：第三类；匹配层级：species级精准匹配。口腔/呼吸道厌氧共生菌，条件致病；标准品补充条目",
+  },
+  {
+    "taxid": "186938",
+    "zh": "副流感病毒属",
+    "englishName": "Respirovirus",
+    "ncbiName": "Respirovirus",
+    "ncbiRank": "genus",
+    "type": "病毒",
+    "severity": "medium",
+    "hazardClass": "第三类",
+    "matchRank": "clade",
+    "note": "危害程度：第三类；匹配层级：属级以上全分支。NCBI分类断层补充：衔接名录条目「副流感病毒」(2560526，旧 isolate 节点)，覆盖人副流感病毒1型(Human respirovirus 1, 12730)等",
   },
 ];

@@ -779,6 +779,32 @@ tbody tr:last-child td {
   font-size: 12px;
 }
 
+.bar-row.is-sub {
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+  margin-left: 4px;
+}
+
+.bar-row.is-sub .bar-label {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.bar-row.is-sub .bar-track {
+  height: 7px;
+}
+
+.bar-row.is-sub .bar-fill {
+  opacity: 0.65;
+}
+
+.domain-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .sample-overview {
   display: grid;
   gap: 12px;

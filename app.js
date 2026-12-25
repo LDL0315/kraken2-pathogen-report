@@ -397,9 +397,17 @@ function annotateSamples() {
 }
 
 function comparePathogenHits(a, b) {
-  return pathogenTypePriority(a.type) - pathogenTypePriority(b.type)
+  // 判读等级优先 → 证据分 → direct reads → 类型（仅作同分次级排序）。
+  // 不再按类型硬分组，避免真菌因排在细菌之后而被 Top N 截断
+  // （如白色念珠菌 89 分/134 reads 曾排第 66 位、Top N 上限 50 仍不可见）。
+  return statusPriority(a.status.key) - statusPriority(b.status.key)
     || b.score - a.score
-    || b.row.directReads - a.row.directReads;
+    || b.row.directReads - a.row.directReads
+    || pathogenTypePriority(a.type) - pathogenTypePriority(b.type);
+}
+
+function statusPriority(key) {
+  return key === "critical" ? 0 : key === "review" ? 1 : key === "trace" ? 2 : 3;
 }
 
 function pathogenTypePriority(type) {
@@ -738,24 +746,89 @@ function criteriaHtml() {
     <div><strong>背景/暂不报告：</strong>表示该 taxon 证据不足，或更可能来源于人源、合成序列、环境/未培养条目、非特异性分类或背景污染。默认情况下此类结果可被隐藏。</div>
     <div><strong>父级去重：</strong>如果已经检出明确的 species 或 subspecies，软件会隐藏其上级 genus/family 命中，避免同一来源在报告中重复出现。</div>
     <div><strong>近缘种分配提示：</strong>当同一父节点下多个物种各有不少于 5 条 direct reads、且最高 reads 物种占比低于 60% 时（如 Enterobacter cloacae complex 多个种分摊 reads），软件会在备注中提示 reads 可能在近缘种间分配不确定，建议结合基因组覆盖度确认，但不删除任何条目。</div>
-    <div><strong>展示排序：</strong>寄生虫/原虫和寄生虫/蠕虫优先展示，病毒其次，细菌再次；同一类型内按证据分从高到低排序，证据分相同时按 direct reads 从高到低排序。</div>
+    <div><strong>展示排序：</strong>按判读等级优先（重点关注 → 需复核 → 低丰度线索 → 背景/暂不报告），等级内按证据分从高到低排序，同分时按 direct reads 从高到低、再按病原体类型排序。不按类型硬分组，避免高证据分真菌被排在细菌之后而遭 Top N 截断。</div>
   `;
 }
 
+// 域级组成分组锚点（NCBI Taxonomy TaxID）。
+// 一级互斥：未注释 / 真核生物 / 原核生物 / 病毒 / root 未细分 / 细胞生物未细分 / 其他条目，加总等于总 reads。
+// 二级「其中」：人源、真菌、寄生虫（属真核）；细菌、古菌（属原核），不参与一级加总。
+const DOMAIN_GROUPS = {
+  unclassified: ["0"],
+  eukaryota: ["2759"],
+  prokaryota: ["2", "2157"],
+  viruses: ["10239", "2731341", "2559587", "2731342", "2732004", "12333", "12429", "3403061"],
+  otherEntries: ["2787823", "2787854"],
+  human: ["9606"],
+  fungi: ["4751"],
+  // 医学寄生虫主要类群（原生动物 + 蠕虫），锚点之间互不嵌套
+  parasites: ["5794", "5653", "5759", "5741", "5742", "5752", "5888", "6231", "6157", "10219"],
+  bacteria: ["2"],
+  archaea: ["2157"],
+};
+
+function domainGroupReads(sample, key) {
+  const taxids = DOMAIN_GROUPS[key] || [];
+  const anchorRows = taxids.map((taxid) => sample.byTaxid.get(taxid)).filter(Boolean);
+  const anchorIds = new Set(anchorRows.map((row) => row.id));
+  // 仅累加顶层锚点：若某锚点的祖先也在锚点集合中，其 cladeReads 已被包含，避免重复计数
+  return anchorRows
+    .filter((row) => {
+      let parentId = row.parentId;
+      while (parentId !== null && parentId !== undefined) {
+        if (anchorIds.has(parentId)) return false;
+        parentId = sample.rows[parentId]?.parentId ?? null;
+      }
+      return true;
+    })
+    .reduce((sum, row) => sum + row.cladeReads, 0);
+}
+
 function renderDomainChart(sample) {
-  const domains = sample.rows.filter((row) => row.rank === "D");
-  const items = domains.length ? domains : sample.rows.filter((row) => row.depth <= 1);
-  const top = items.sort((a, b) => b.cladeReads - a.cladeReads).slice(0, 8);
-  const max = Math.max(...top.map((row) => row.cladeReads), 1);
-  els.domainChart.innerHTML = top
-    .map((row) => `
-        <div class="bar-row">
-          <div class="bar-label" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</div>
-          <div class="bar-track"><div class="bar-fill" style="width:${(row.cladeReads / max) * 100}%"></div></div>
-          <div class="bar-value">${formatInt(row.cladeReads)} · ${formatPct(row.percent)}</div>
+  const total = sample.totalReads || 0;
+  const reads = {
+    unclassified: sample.unclassified?.cladeReads ?? domainGroupReads(sample, "unclassified"),
+    eukaryota: domainGroupReads(sample, "eukaryota"),
+    prokaryota: domainGroupReads(sample, "prokaryota"),
+    viruses: domainGroupReads(sample, "viruses"),
+    rootUnassigned: sample.root?.directReads ?? 0,
+    cellularUnassigned: sample.byTaxid.get("131567")?.directReads ?? 0,
+    otherEntries: domainGroupReads(sample, "otherEntries"),
+  };
+  const sub = {
+    human: domainGroupReads(sample, "human"),
+    fungi: domainGroupReads(sample, "fungi"),
+    parasites: domainGroupReads(sample, "parasites"),
+    bacteria: domainGroupReads(sample, "bacteria"),
+    archaea: domainGroupReads(sample, "archaea"),
+  };
+
+  const pct = (value) => (total ? (value / total) * 100 : 0);
+  const rows = [
+    { key: "unclassified", value: reads.unclassified, sub: false, color: "var(--gray-2)" },
+    { key: "eukaryota", value: reads.eukaryota, sub: false, color: "var(--blue)" },
+    { key: "human", value: sub.human, sub: true, color: "var(--blue)" },
+    { key: "fungi", value: sub.fungi, sub: true, color: "var(--blue)" },
+    { key: "parasites", value: sub.parasites, sub: true, color: "var(--blue)" },
+    { key: "prokaryota", value: reads.prokaryota, sub: false, color: "var(--green)" },
+    { key: "bacteria", value: sub.bacteria, sub: true, color: "var(--green)" },
+    { key: "archaea", value: sub.archaea, sub: true, color: "var(--green)" },
+    { key: "viruses", value: reads.viruses, sub: false, color: "var(--amber)" },
+    { key: "rootUnassigned", value: reads.rootUnassigned, sub: false, color: "var(--muted)" },
+    { key: "cellularUnassigned", value: reads.cellularUnassigned, sub: false, color: "var(--muted)" },
+    { key: "otherEntries", value: reads.otherEntries, sub: false, color: "var(--muted)" },
+  ];
+  const max = Math.max(...rows.map((item) => item.value), 1);
+
+  els.domainChart.innerHTML = rows
+    .map((item) => `
+        <div class="bar-row${item.sub ? " is-sub" : ""}">
+          <div class="bar-label" title="${escapeHtml(I18N.t("domain." + item.key + "Hint"))}">${escapeHtml(I18N.t("domain." + item.key))}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(item.value / max) * 100}%;background:${item.color}"></div></div>
+          <div class="bar-value">${formatInt(item.value)} · ${formatPct(pct(item.value))}</div>
         </div>
       `)
-    .join("");
+    .join("") + `<p class="domain-note">${escapeHtml(I18N.t("domain.note"))}</p>`;
 }
 
 function renderTree() {
@@ -1229,7 +1302,7 @@ function columnDefinitionsHtml() {
     ["判读", "软件给出的复核优先级，包括重点关注、需复核、低丰度线索、背景/暂不报告。该字段用于提示后续复核顺序，不代表临床确诊结论。"],
     ["病原体", "Kraken2 注释到的 taxon 名称。若该 TaxID 命中病原体知识库，会同时显示中文名；下方备注可能包含 TaxID、危害程度、BSL 等级、相关疾病、传播途径和建议样本类型等信息。"],
     ["TaxID", "NCBI taxonomy ID，用于合并多样本和连接病原体知识库。"],
-    ["类型", "病原体类别，来自知识库或补充规则，例如细菌、病毒、真菌、寄生虫/原虫、寄生虫/蠕虫、待分类。该字段也会影响展示排序。"],
+    ["类型", "病原体类别，来自知识库或补充规则，例如细菌、病毒、真菌、寄生虫/原虫、寄生虫/蠕虫、待分类。仅作为判读等级与证据分相同时的次级排序依据。"],
     ["证据分", "软件内部计算的 0-100 分值，用于衡量该 taxon 的复核优先级。分值综合知识库命中、风险等级、clade reads、direct reads、分类层级、minimizer 数量和背景扣分等因素。证据分不是阳性概率，也不是临床置信度百分比。"],
     ["clade%", "Kraken2 report 中该 taxon 及其所有子节点 reads 占总 reads 的比例。它是树状累计比例，例如某个 genus 的 clade% 包含其下所有 species 的 reads。"],
     ["clade reads", "分配到该 taxon 及其所有子节点的 reads 数。该值适合观察某个分类分支的总体信号，但不能单独说明 reads 都明确属于该 taxon 本身。"],
